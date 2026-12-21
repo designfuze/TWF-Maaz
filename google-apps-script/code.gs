@@ -357,6 +357,43 @@ function submitApplication(data) {
         );
       }
 
+      // Block repeated applications while the submission lock is held.
+      const lastRow = sheet.getLastRow();
+      if (lastRow > 1) {
+        const timeZone = ss.getSpreadsheetTimeZone();
+        const nameKey = value => String(value).trim().replace(/\s+/g, ' ').toLowerCase();
+        const phoneKey = value => String(value).replace(/\D/g, '')
+          .replace(/^(?:0091|91|0)(?=[6-9]\d{9}$)/, '');
+        const dobKey = value => {
+          if (value instanceof Date) {
+            return Utilities.formatDate(value, timeZone, 'yyyy-MM-dd');
+          }
+          const raw = String(value).trim();
+          const iso = raw.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+          const local = raw.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+          if (!iso && !local) return raw;
+          const year = iso ? iso[1] : local[3];
+          const month = iso ? iso[2] : local[2];
+          const day = iso ? iso[3] : local[1];
+          return [year, month.padStart(2, '0'), day.padStart(2, '0')].join('-');
+        };
+
+        const name = nameKey(data.studentName);
+        const dob = dobKey(data.dob);
+        const phone = phoneKey(data.phone);
+        const duplicate = sheet.getRange(2, 3, lastRow - 1, 4).getValues()
+          .some(row => nameKey(row[0]) === name &&
+                       phoneKey(row[3]) === phone &&
+                       dobKey(row[2]) === dob);
+
+        if (duplicate) {
+          return {
+            success: false,
+            message: 'You have already submitted your application. Multiple applications are not allowed.'
+          };
+        }
+      }
+
       // ------------------------------------------------------
       // Generate Application ID
       // ------------------------------------------------------
