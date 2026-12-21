@@ -70,7 +70,6 @@ const CONFIG = {
   MEDIUM_OPTIONS: [
     'English',
     'Hindi',
-    'Other'
   ],
 
   // Change these whenever examination centres need to be updated.
@@ -79,7 +78,6 @@ const CONFIG = {
     'Araria',
     'Katihar',
     'Kishanganj',
-    'Other'
   ]
 };
 
@@ -96,6 +94,7 @@ function onOpen() {
     .createMenu('Talent Hunt Admin')
     .addItem('Setup / Sync Management Sheets', 'setupProject')
     .addItem('Sync Management Sheets', 'syncManagementSheets_')
+    .addItem('Sync Exam Centre Assignments', 'syncManagementSheets_')
     .addToUi();
 }
 
@@ -112,92 +111,6 @@ function doGet() {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
-
-
-// ============================================================
-// VERCEL API BRIDGE
-// ============================================================
-
-function doPost(e) {
-
-  try {
-
-    const body =
-      e && e.postData && e.postData.contents
-        ? e.postData.contents
-        : '{}';
-
-    const request = JSON.parse(body);
-    const action = String(request.action || '').trim();
-    const data = request.data || {};
-
-    let result;
-
-    switch (action) {
-
-      case 'getFormConfig':
-        result = getFormConfig();
-        break;
-
-      case 'submitApplication':
-        result = submitApplication(data);
-        break;
-
-      case 'getAdmitCardStatus':
-        result = getAdmitCardStatus(data.applicationId);
-        break;
-
-      case 'getAdmitCard':
-        result = getAdmitCard(data.applicationId);
-        break;
-
-      case 'checkResult':
-        result = checkResult(data.applicationId);
-        break;
-
-      case 'getBrandAssets':
-        result = getBrandAssets();
-        break;
-
-      default:
-        result = {
-          success: false,
-          message: 'Unknown API action.'
-        };
-    }
-
-    return ContentService
-      .createTextOutput(JSON.stringify(result))
-      .setMimeType(ContentService.MimeType.JSON);
-
-  } catch (error) {
-
-    console.error('doPost error:', error);
-
-    return ContentService
-      .createTextOutput(
-        JSON.stringify({
-          success: false,
-          message:
-            error && error.message
-              ? error.message
-              : 'Unable to process request.'
-        })
-      )
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-}
-
-
-function getBrandAssets() {
-
-  return {
-    success: true,
-    logoDataUrl: getTWFLogoDataUrl_(),
-    signatureDataUrl: getTWFSignatureDataUrl_(),
-    examinationDate: getExaminationDate_()
-  };
-}
 
 // ============================================================
 // INITIAL PROJECT SETUP
@@ -219,21 +132,54 @@ function setupProject() {
       ss.insertSheet(CONFIG.EXAM_SETTINGS_SHEET);
   }
 
+  // Preserve existing examination settings while adding the centre/address
+  // lookup table in columns D:E.
   if (examSettingsSheet.getLastRow() === 0) {
-
     examSettingsSheet
       .getRange(1, 1, 2, 2)
       .setValues([
         ['Setting', 'Value'],
         ['Examination Date', '20 December 2026']
       ]);
-
-    examSettingsSheet
-      .getRange(1, 1, 1, 2)
-      .setFontWeight('bold');
-
-    examSettingsSheet.setFrozenRows(1);
+  } else if (!String(examSettingsSheet.getRange('A1').getValue()).trim()) {
+    examSettingsSheet.getRange('A1:B2').setValues([
+      ['Setting', 'Value'],
+      ['Examination Date', '20 December 2026']
+    ]);
   }
+
+  const centreSettingsHeaders = [['Exam Centre', 'Centre Address']];
+  examSettingsSheet.getRange('D1:E1').setValues(centreSettingsHeaders);
+  examSettingsSheet.getRange('A1:B1').setFontWeight('bold');
+  examSettingsSheet.getRange('D1:E1').setFontWeight('bold');
+  examSettingsSheet.setFrozenRows(1);
+
+  const defaultCentres = ['Purnia', 'Araria', 'Katihar', 'Kishanganj', 'Other'];
+  const centreColumnValues = examSettingsSheet
+    .getRange(2, 4, Math.max(examSettingsSheet.getMaxRows() - 1, 1), 1)
+    .getValues()
+    .flat();
+  const existingCentreNames = centreColumnValues
+    .map(value => String(value || '').trim().toLowerCase())
+    .filter(Boolean);
+  const centresToAdd = defaultCentres
+    .filter(name => existingCentreNames.indexOf(name.toLowerCase()) === -1)
+    .map(name => [name, '']);
+
+  if (centresToAdd.length) {
+    const lastCentreIndex = centreColumnValues.reduce(
+      (lastIndex, value, index) => String(value || '').trim() ? index : lastIndex,
+      -1
+    );
+    const startRow = lastCentreIndex >= 0 ? lastCentreIndex + 3 : 2;
+    examSettingsSheet.getRange(startRow, 4, centresToAdd.length, 2)
+      .setValues(centresToAdd);
+  }
+
+  examSettingsSheet.setColumnWidth(1, 180);
+  examSettingsSheet.setColumnWidth(2, 220);
+  examSettingsSheet.setColumnWidth(4, 180);
+  examSettingsSheet.setColumnWidth(5, 420);
 
   // ----------------------------------------------------------
   // Applications Sheet
@@ -379,7 +325,7 @@ function getFormConfig() {
   return {
     gender: CONFIG.GENDER_OPTIONS,
     board: CONFIG.BOARD_OPTIONS,
-    examCentre: CONFIG.EXAM_CENTRES,
+    examCentre: getConfiguredExamCentres_(),
     medium: CONFIG.MEDIUM_OPTIONS
   };
 }
@@ -408,24 +354,6 @@ function submitApplication(data) {
       if (!sheet) {
         throw new Error(
           'Applications sheet not found. Please run setupProject() first.'
-        );
-      }
-
-      // ------------------------------------------------------
-      // Duplicate Application Check
-      // ------------------------------------------------------
-      // A student is allowed to submit only ONE application.
-      // The primary identity check is Student Name + Date of Birth.
-      // This check happens inside the Script Lock so two submissions
-      // cannot pass the check at the same time.
-
-      const duplicate = findDuplicateApplication_(sheet, data);
-
-      if (duplicate) {
-        throw new Error(
-          'An application has already been submitted for this student. ' +
-          'Application ID: ' + duplicate.applicationId +
-          '. Only one application is allowed per student.'
         );
       }
 
@@ -565,107 +493,6 @@ function submitApplication(data) {
       message: error.message || 'Unable to submit application.'
     };
   }
-}
-
-
-// ============================================================
-// DUPLICATE APPLICATION CHECK
-// ============================================================
-
-function findDuplicateApplication_(sheet, data) {
-
-  if (!sheet || sheet.getLastRow() < 2) {
-    return null;
-  }
-
-  const lastRow = sheet.getLastRow();
-
-  // Applications columns: A:R
-  const values = sheet
-    .getRange(2, 1, lastRow - 1, 18)
-    .getValues();
-
-  const submittedName = normalizeStudentName_(data.studentName);
-  const submittedDob = normalizeDob_(data.dob);
-
-  if (!submittedName || !submittedDob) {
-    return null;
-  }
-
-  for (let i = 0; i < values.length; i++) {
-
-    const row = values[i];
-
-    const existingName = normalizeStudentName_(row[2]);
-    const existingDob = normalizeDob_(row[4]);
-
-    if (
-      existingName === submittedName &&
-      existingDob === submittedDob
-    ) {
-      return {
-        applicationId: String(row[1] || '').trim()
-      };
-    }
-  }
-
-  return null;
-}
-
-
-function normalizeStudentName_(value) {
-
-  return String(value || '')
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, ' ');
-}
-
-
-function normalizeDob_(value) {
-
-  if (!value) {
-    return '';
-  }
-
-  // Handle actual Google Sheets Date values.
-  if (Object.prototype.toString.call(value) === '[object Date]') {
-    if (isNaN(value.getTime())) {
-      return '';
-    }
-
-    return Utilities.formatDate(
-      value,
-      CONFIG.TIMEZONE,
-      'yyyy-MM-dd'
-    );
-  }
-
-  const text = String(value).trim();
-
-  if (!text) {
-    return '';
-  }
-
-  // The website normally sends DOB as yyyy-MM-dd.
-  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
-    return text;
-  }
-
-  // Also support common stored/displayed date formats.
-  const parsed = new Date(text);
-
-  if (!isNaN(parsed.getTime())) {
-    return Utilities.formatDate(
-      parsed,
-      CONFIG.TIMEZONE,
-      'yyyy-MM-dd'
-    );
-  }
-
-  return text
-    .toLowerCase()
-    .replace(/\s+/g, ' ');
 }
 
 
@@ -997,6 +824,15 @@ function getAdmitCard(applicationId) {
     }
 
     // --------------------------------------------------------
+    // EXAM CENTRE ASSIGNMENT
+    // --------------------------------------------------------
+
+    // The student selects their centre during registration. The Foundation
+    // adds/updates that centre's address later in Exam Settings (columns D:E).
+    const selectedExamCentre = String(application.examCentre || '').trim();
+    const centreAddress = getCentreAddressFromSettings_(selectedExamCentre);
+
+    // --------------------------------------------------------
     // PHOTO
     // --------------------------------------------------------
 
@@ -1016,7 +852,8 @@ function getAdmitCard(applicationId) {
       school: application.school,
       board: application.board,
       district: application.district,
-      examCentre: application.examCentre,
+      examCentre: selectedExamCentre,
+      centreAddress: centreAddress,
       medium: application.medium,
       address: application.address,
       applicationDate:
@@ -1097,6 +934,40 @@ function getTWFSignatureDataUrl_() {
   }
 }
 
+
+// ============================================================
+// EXAM CENTRE SETTINGS LOOKUP
+// ============================================================
+
+function getConfiguredExamCentres_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet()
+    .getSheetByName(CONFIG.EXAM_SETTINGS_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return CONFIG.EXAM_CENTRES.slice();
+
+  const values = sheet.getRange(2, 4, sheet.getLastRow() - 1, 1).getValues().flat();
+  const centres = values.map(value => String(value || '').trim()).filter(Boolean);
+  return centres.length ? centres : CONFIG.EXAM_CENTRES.slice();
+}
+
+function getCentreAddressFromSettings_(centreName) {
+  const name = String(centreName || '').trim().toLowerCase();
+  if (!name) return '';
+
+  const sheet = SpreadsheetApp.getActiveSpreadsheet()
+    .getSheetByName(CONFIG.EXAM_SETTINGS_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return '';
+
+  const values = sheet.getRange(2, 4, sheet.getLastRow() - 1, 2).getValues();
+  for (let i = 0; i < values.length; i++) {
+    if (String(values[i][0] || '').trim().toLowerCase() === name) {
+      return String(values[i][1] || '').trim();
+    }
+  }
+  return '';
+}
+
+// Per-student centre assignment sheet is no longer used. The selected centre
+// comes directly from Applications; address is looked up in Exam Settings D:E.
 
 // ============================================================
 // STUDENT PHOTO DATA URL
@@ -2204,4 +2075,102 @@ function escapeHtml_(value) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
+}
+
+// ============================================================
+// VERCEL API BRIDGE
+// ============================================================
+
+function doPost(e) {
+  try {
+    var body = {};
+
+    if (e && e.postData && e.postData.contents) {
+      body = JSON.parse(e.postData.contents);
+    }
+
+    var action = String(body.action || '').trim();
+    var data = body.data || {};
+
+    // Also accept flat payloads.
+    if (!body.data) {
+      data = {};
+      Object.keys(body).forEach(function(key) {
+        if (key !== 'action') data[key] = body[key];
+      });
+    }
+
+    var result;
+
+    switch (action) {
+      case 'health':
+        result = {
+          success: true,
+          message: 'Tabasheer Welfare Foundation API is working.',
+          timestamp: new Date().toISOString()
+        };
+        break;
+
+      case 'getFormConfig':
+        result = getFormConfig();
+        break;
+
+      case 'getBrandAssets':
+        result = {
+          success: true,
+          logoDataUrl: getTWFLogoDataUrl_(),
+          signatureDataUrl: getTWFSignatureDataUrl_()
+        };
+        break;
+
+      case 'submitApplication':
+        result = submitApplication(data);
+        break;
+
+      case 'getAdmitCardStatus':
+        result = getAdmitCardStatus(
+          data.applicationId || body.applicationId
+        );
+        break;
+
+      case 'getAdmitCard':
+        result = getAdmitCard(
+          data.applicationId || body.applicationId
+        );
+        break;
+
+      case 'checkResult':
+        result = checkResult(
+          data.applicationId || body.applicationId
+        );
+        break;
+
+      default:
+        result = {
+          success: false,
+          message: 'Unknown API action: ' + action
+        };
+    }
+
+    return jsonResponse_(result);
+
+  } catch (error) {
+    console.error('doPost error:', error);
+
+    return jsonResponse_({
+      success: false,
+      message: error && error.message
+        ? error.message
+        : 'Server error.'
+    });
+  }
+}
+
+function jsonResponse_(payload) {
+  return ContentService
+    .createTextOutput(JSON.stringify(payload || {
+      success: false,
+      message: 'Empty server response.'
+    }))
+    .setMimeType(ContentService.MimeType.JSON);
 }
