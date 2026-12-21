@@ -1,3 +1,4 @@
+[README.md](https://github.com/user-attachments/files/36649117/README.md)
 # Tabasheer Welfare Foundation — Talent Hunt Examination
 
 Production-ready Vercel frontend connected to the existing Google Apps Script backend.
@@ -73,3 +74,9 @@ The Apps Script manages:
 - Exam Settings
 
 Admit Card publication is controlled by `Admit Card Live?`. Result publication is controlled by `Result Live?`. The examination date is controlled by `Exam Settings!B2`.
+
+
+
+## Exam Centre Address Lookup
+
+Students select their preferred Exam Centre during registration. The selection is stored in `Applications`. The Foundation later maintains the address mapping in `Exam Settings` columns D:E (`Exam Centre` | `Centre Address`). The admit-card backend matches the student's selected centre to that table and displays the current address. The address can be added or changed without redeploying the Vercel frontend. See `EXAM-CENTRE-SETUP.md`.
