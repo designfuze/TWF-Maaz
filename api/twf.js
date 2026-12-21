@@ -1,102 +1,69 @@
-// ============================================================
-// TABASHEER WELFARE FOUNDATION
-// VERCEL SERVERLESS API BRIDGE
-// ============================================================
 
 export default async function handler(req, res) {
+  // CORS settings
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-  if (req.method === 'OPTIONS') {
-    return res.status(204).end();
+  // Handle browser preflight
+  if (req.method === "OPTIONS") {
+    return res.status(200).end();
   }
 
-  if (req.method !== 'POST') {
+  // Allow POST requests only
+  if (req.method !== "POST") {
     return res.status(405).json({
       success: false,
-      message: 'Method not allowed.'
-    });
-  }
-
-  const gasUrl = process.env.GAS_WEB_APP_URL;
-
-  if (!gasUrl) {
-    return res.status(500).json({
-      success: false,
-      message: 'GAS_WEB_APP_URL is not configured in Vercel.'
-    });
-  }
-
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec(?:\?.*)?$/.test(gasUrl)) {
-    return res.status(500).json({
-      success: false,
-      message: 'GAS_WEB_APP_URL must be a Google Apps Script /exec URL.'
+      message: "Method not allowed. Please use POST."
     });
   }
 
   try {
+    // Apps Script deployment URL from Vercel Environment Variables
+    const GAS_URL = process.env.GAS_WEB_APP_URL;
 
-    let payload = req.body || {};
-
-    if (typeof payload === 'string') {
-      try {
-        payload = JSON.parse(payload || '{}');
-      } catch (error) {
-        return res.status(400).json({
-          success: false,
-          message: 'Invalid JSON request.'
-        });
-      }
+    if (!GAS_URL) {
+      return res.status(500).json({
+        success: false,
+        message: "GAS_WEB_APP_URL is not configured in Vercel."
+      });
     }
 
-    const upstream = await fetch(gasUrl, {
-      method: 'POST',
+    // Forward request to Google Apps Script
+    const response = await fetch(GAS_URL, {
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json'
+        "Content-Type": "application/json"
       },
-      body: JSON.stringify(payload),
-      redirect: 'follow'
+      body: JSON.stringify(req.body)
     });
 
-    const raw = await upstream.text();
+    // Read Apps Script response
+    const responseText = await response.text();
 
     let data;
 
     try {
-      data = JSON.parse(raw);
+      data = JSON.parse(responseText);
     } catch (error) {
-      console.error('Google Apps Script response:', raw);
+      console.error("Invalid JSON from Apps Script:", responseText);
 
       return res.status(502).json({
         success: false,
-        message: 'Google Apps Script returned an invalid response.',
-        upstreamStatus: upstream.status,
-        upstreamPreview: raw.substring(0, 500)
+        message: "Invalid response received from Google Apps Script."
       });
     }
 
-    if (!upstream.ok) {
-      return res.status(502).json({
-        success: false,
-        message: 'Google Apps Script request failed.',
-        upstreamStatus: upstream.status,
-        upstream: data
-      });
-    }
-
+    // Return backend response to frontend
     return res.status(200).json(data);
 
   } catch (error) {
-
-    console.error('Vercel API error:', error);
+    console.error("TWF API Error:", error);
 
     return res.status(500).json({
       success: false,
-      message: error && error.message
-        ? error.message
-        : 'Unable to connect to Google Apps Script.'
+      message: "Unable to connect to the Google Apps Script backend.",
+      error: error.message
     });
   }
-};
+}
