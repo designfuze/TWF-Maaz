@@ -335,6 +335,39 @@ function getFormConfig() {
 // SUBMIT APPLICATION
 // ============================================================
 
+// Ignore differences in spacing, punctuation, case and invisible formatting.
+function studentNameKey_(value) {
+  return String(value || '').normalize('NFKC').toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+}
+
+// Compare phone numbers regardless of separators and Indian dialing prefixes.
+function applicationPhoneKey_(value) {
+  return String(value == null ? '' : value).normalize('NFKC')
+    .replace(/\D/g, '')
+    .replace(/^(?:(?:0091|91)0?|0)(?=[6-9]\d{9}$)/, '');
+}
+
+function applicationEmailKey_(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+function studentBirthDateKey_(value, zone) {
+  if (value instanceof Date) {
+    return isNaN(value.getTime()) ? '' : Utilities.formatDate(value, zone, 'yyyy-MM-dd');
+  }
+  const raw = String(value || '').trim();
+  const iso = raw.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  const local = raw.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+  if (!iso && !local) return '';
+  const y = iso ? iso[1] : local[3];
+  const m = (iso ? iso[2] : local[2]).padStart(2, '0');
+  const d = (iso ? iso[3] : local[1]).padStart(2, '0');
+  const date = new Date(Date.UTC(Number(y), Number(m)-1, Number(d)));
+  const key = y + '-' + m + '-' + d;
+  return date.toISOString().slice(0, 10) === key ? key : '';
+}
+
 function submitApplication(data) {
 
   try {
@@ -357,42 +390,30 @@ function submitApplication(data) {
         );
       }
 
-      // Block repeated applications while the submission lock is held.
+      // Check before issuing an ID or uploading a photo, under the script lock.
+      const zone = ss.getSpreadsheetTimeZone();
+      const name = studentNameKey_(data.studentName);
+      const dob = studentBirthDateKey_(data.dob, zone);
+      if (!name || typeof data.studentName !== 'string' || /^\s*=/.test(data.studentName))
+        throw new Error('Please enter a valid student name.');
+      if (!dob) throw new Error('Please enter a valid date of birth.');
+      const phone = applicationPhoneKey_(data.phone);
+      const email = applicationEmailKey_(data.email);
       const lastRow = sheet.getLastRow();
-      if (lastRow > 1) {
-        const timeZone = ss.getSpreadsheetTimeZone();
-        const nameKey = value => String(value).trim().replace(/\s+/g, ' ').toLowerCase();
-        const phoneKey = value => String(value).replace(/\D/g, '')
-          .replace(/^(?:0091|91|0)(?=[6-9]\d{9}$)/, '');
-        const dobKey = value => {
-          if (value instanceof Date) {
-            return Utilities.formatDate(value, timeZone, 'yyyy-MM-dd');
-          }
-          const raw = String(value).trim();
-          const iso = raw.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
-          const local = raw.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
-          if (!iso && !local) return raw;
-          const year = iso ? iso[1] : local[3];
-          const month = iso ? iso[2] : local[2];
-          const day = iso ? iso[3] : local[1];
-          return [year, month.padStart(2, '0'), day.padStart(2, '0')].join('-');
+      // Applications C:G = name, gender, DOB, phone, email.
+      if (lastRow > 1 && sheet.getRange(2, 3, lastRow - 1, 5).getValues()
+          .some(row => applicationPhoneKey_(row[3]) === phone ||
+                       applicationEmailKey_(row[4]) === email ||
+                       (studentNameKey_(row[0]) === name &&
+                        studentBirthDateKey_(row[2], zone) === dob))) {
+        return {
+          success: false,
+          message: 'An application already exists with this phone number, email address, or student name and date of birth. Each student must use a unique phone number and email address. Please use your original Application ID or contact the Foundation for help.'
         };
-
-        const name = nameKey(data.studentName);
-        const dob = dobKey(data.dob);
-        const phone = phoneKey(data.phone);
-        const duplicate = sheet.getRange(2, 3, lastRow - 1, 4).getValues()
-          .some(row => nameKey(row[0]) === name &&
-                       phoneKey(row[3]) === phone &&
-                       dobKey(row[2]) === dob);
-
-        if (duplicate) {
-          return {
-            success: false,
-            message: 'You have already submitted your application. Multiple applications are not allowed.'
-          };
-        }
       }
+      data.phone = String(data.phone).trim();
+      data.email = String(data.email).trim();
+      data.dob = dob;
 
       // ------------------------------------------------------
       // Generate Application ID
@@ -465,6 +486,7 @@ function submitApplication(data) {
       ];
 
       sheet.appendRow(row);
+      SpreadsheetApp.flush();
 
       // Keep management sheets synchronized with the new application.
       syncManagementSheets_();
@@ -587,7 +609,8 @@ function validateApplication_(data) {
 
   const phone = String(data.phone).replace(/\D/g, '');
 
-  if (phone.length < 10 || phone.length > 15) {
+  if (!/^\+?[\d\s().-]+$/.test(String(data.phone).trim()) ||
+      phone.length < 10 || phone.length > 15) {
     throw new Error('Please enter a valid phone number.');
   }
 
@@ -596,7 +619,7 @@ function validateApplication_(data) {
   const emailRegex =
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-  if (!emailRegex.test(email)) {
+  if (typeof data.email !== "string" || email.startsWith("=") || !emailRegex.test(email)) {
     throw new Error('Please enter a valid email address.');
   }
 
