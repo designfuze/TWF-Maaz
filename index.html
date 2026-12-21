@@ -1554,78 +1554,48 @@
        PRINT
     ======================================================== */
 
-    @page {
-      size: A4 portrait;
-      margin: 7mm;
+    .print-button-row { flex-wrap: wrap; }
+    .admit-detail { overflow-wrap: anywhere; }
+    .application-date, .centre-address { grid-column: 1 / -1; background: #edf6fa; }
+    .centre-address small { color: #154361; font-size: 10px; }
+    .centre-address strong { white-space: pre-line; font-size: 13px; line-height: 1.4; }
+    .admit-logo:not([src]), .admit-logo[src=""] { display: none; }
+    #twfSheet {
+      position: absolute; top: 0; left: -10000px; width: 188mm;
+      background: white; pointer-events: none;
     }
-
+    #twfSheet .admit-card {
+      box-sizing: border-box; width: 188mm; padding: 22px; margin: 0;
+      font: 13px/1.35 Arial, sans-serif; border: 2px solid #142d40;
+    }
+    #twfSheet .admit-header { padding-bottom: 12px; margin-bottom: 14px; }
+    #twfSheet .admit-body { grid-template-columns: minmax(0,1fr) 120px; gap: 16px; }
+    #twfSheet .admit-details { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    #twfSheet .admit-detail { padding: 8px 10px; }
+    #twfSheet small { font-size: 10px; color: #354b5e; }
+    #twfSheet .admit-detail strong { font-size: 13px; }
+    #twfSheet .admit-instructions { font-size: 11px; margin-top: 14px; padding: 12px; }
+    #twfSheet .admit-footer { flex-direction: row; margin-top: 15px; font-size: 11px; }
+    #twfSheet .admit-signature { width: 270px; margin: 16px 0 0 auto; }
+    #twfSheet .admit-signature-image { max-height: 64px; width: auto; max-width: 170px; }
+    @page { size: A4 portrait; margin: 10mm; }
     @media print {
-      html, body {
-        width: 100% !important;
-        height: auto !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        background: #fff !important;
-        overflow: visible !important;
+      html.twf-print, html.twf-print body {
+        margin: 0 !important; padding: 0 !important; width: 100% !important;
+        height: 276mm !important; min-height: 0 !important; overflow: hidden !important;
+        background: white !important; display: block !important;
       }
-
-      body * {
-        visibility: hidden !important;
-      }
-
-      #admitCardWrapper,
-      #admitCardWrapper * {
-        visibility: visible !important;
-      }
-
-      #admitCardWrapper {
-
-        position: absolute;
-
-        left: 0;
-        top: 0;
-
-        width: 196mm;
-        max-width: 196mm;
-        margin: 0;
-        padding: 0;
-        display: block !important;
-        page-break-inside: avoid !important;
-        break-inside: avoid !important;
-      }
-
-      .print-button-row {
+      .twf-print body > :not(#twfSheet), .twf-print body::before, .twf-print body::after {
         display: none !important;
       }
-
-      .admit-card {
-        width: 196mm;
-        max-width: 196mm;
-        box-sizing: border-box;
-        margin: 0;
-        padding: 8mm;
-        border: 2px solid #111;
-        border-radius: 0;
-        box-shadow: none;
-        transform: none;
-        page-break-inside: avoid !important;
-        break-inside: avoid !important;
+      .twf-print #twfSheet {
+        position: relative; left: 0; margin: 0 auto; height: 276mm; overflow: hidden;
+        print-color-adjust: exact; -webkit-print-color-adjust: exact;
       }
-      .admit-header { padding-bottom: 8px; margin-bottom: 10px; }
-      .admit-title { font-size: 20px; margin: 4px 0; }
-      .admit-body { grid-template-columns: 1fr 115px; gap: 12px; }
-      .admit-photo { width: 100px; height: 125px; }
-      .admit-detail { padding: 6px; }
-      .admit-detail small { font-size: 7px; }
-      .admit-detail strong { font-size: 9px; overflow-wrap: anywhere; }
-      .admit-footer { margin-top: 10px; padding-top: 8px; gap: 10px; font-size: 8px; }
-      .admit-instructions { margin-top: 10px; padding: 8px; font-size: 8px; }
-      .admit-signature { margin-top: 12px; }
-      .admit-signature-image { max-height: 55px; width: 140px; }
-      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-
+      .twf-print #twfSheet .admit-card {
+        transform-origin: top center; transform: scale(var(--fit,1));
+      }
     }
-
   </style>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -2819,17 +2789,7 @@
               </div>
 
 
-              <div class="admit-detail">
-
-                <small>
-                  Examination Centre Address
-                </small>
-
-                <strong id="admitCentreAddress">
-                  --
-                </strong>
-
-              </div>
+              
 
 
               <div class="admit-detail">
@@ -2856,9 +2816,20 @@
                 </strong>
 
               </div>
+              <div class="admit-detail centre-address">
+
+                <small>
+                  Examination Centre Address
+                </small>
+
+                <strong id="admitCentreAddress">
+                  --
+                </strong>
+
+              </div>
 
 
-              <div class="admit-detail">
+              <div class="admit-detail application-date">
 
                 <small>
                   Application Date
@@ -3786,6 +3757,7 @@
     ====================================================== */
 
     function renderAdmitCard(data) {
+      if (data.logoDataUrl) document.querySelector('#admitCard .admit-logo').src = data.logoDataUrl;
 
       document
         .getElementById('admitId')
@@ -3902,50 +3874,74 @@
        PRINT / DOWNLOAD
     ====================================================== */
 
-    function printAdmitCard() {
-      // Opens the browser's normal print dialog. User can choose a printer
-      // or Save as PDF. Print stylesheet fits the admit card on one A4 page.
-      window.print();
-    }
-
-    async function downloadAdmitCardPDF() {
-      const card = document.getElementById('admitCard');
-      const id = (document.getElementById('admitId').textContent || 'AdmitCard').trim();
-      if (!card || !id || id === '--') {
-        showMessage('admitCardMessage', 'Please load your Admit Card first.', false);
-        return;
+    // Use the same desktop layout on phones, desktops and printers.
+    async function exportAdmitCard(download) {
+      if (document.getElementById('twfSheet')) return;
+      const wrapper = document.getElementById('admitCardWrapper');
+      const id = document.getElementById('admitId').textContent.trim();
+      const buttons = wrapper.querySelectorAll('button');
+      const sheet = document.createElement('div');
+      sheet.id = 'twfSheet';
+      sheet.setAttribute('aria-hidden', 'true');
+      const card = document.getElementById('admitCard').cloneNode(true);
+      card.removeAttribute('id');
+      card.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+      sheet.appendChild(card);
+      document.body.appendChild(sheet);
+      buttons.forEach(button => button.disabled = true);
+      function cleanup() {
+        window.removeEventListener('afterprint', cleanup);
+        document.documentElement.classList.remove('twf-print');
+        sheet.remove();
+        buttons.forEach(button => button.disabled = false);
       }
-      if (!window.html2canvas || !window.jspdf || !window.jspdf.jsPDF) {
-        alert('PDF download library did not load. Please use Print Admit Card and select Save as PDF.');
-        return;
-      }
-      const buttonRow = document.querySelector('#admitCardWrapper .print-button-row');
-      const oldDisplay = buttonRow ? buttonRow.style.display : '';
-      if (buttonRow) buttonRow.style.display = 'none';
       try {
-        // Capture the actual card at high resolution and fit it onto a single
-        // A4 portrait PDF page, preserving all content without page splitting.
-        const canvas = await window.html2canvas(card, {
-          scale: 2, backgroundColor: '#ffffff', useCORS: true,
-          logging: false, scrollX: 0, scrollY: 0
+        await document.fonts.ready;
+        await Promise.all(Array.from(card.querySelectorAll('img'), async img => {
+          if (!img.getAttribute('src')) return;
+          await img.decode();
+          // Preserve cover/contain when rasterizing for the downloaded PDF.
+          if (!download || !img.clientHeight) return;
+          const {naturalWidth: w, naturalHeight: h, clientWidth: x, clientHeight: y} = img;
+          const buffer = document.createElement('canvas');
+          buffer.width = x * 3;
+          buffer.height = y * 3;
+          const k = (img.classList.contains('admit-photo') ? Math.max : Math.min)(x/w, y/h);
+          const ctx = buffer.getContext('2d');
+          ctx.scale(3, 3);
+          ctx.drawImage(img, (x-w*k)/2, (y-h*k)/2, w*k, h*k);
+          img.src = buffer.toDataURL();
+          await img.decode();
+        }));
+        const fit = Math.min(1, card.offsetWidth * 275 / (188 * card.offsetHeight));
+        sheet.style.setProperty('--fit', String(fit));
+        if (!download) {
+          document.documentElement.classList.add('twf-print');
+          window.addEventListener('afterprint', cleanup, { once: true });
+          window.print();
+          return;
+        }
+        if (!window.html2canvas || !window.jspdf?.jsPDF)
+          throw new Error('PDF tools failed to load. Reload the page or use Print Admit Card.');
+        const canvas = await html2canvas(card, {
+          backgroundColor: '#ffffff', scale: 3, logging: false,
+          windowWidth: 1100, scrollX: 0, scrollY: 0
         });
-        const image = canvas.toDataURL('image/jpeg', 0.96);
-        const { jsPDF } = window.jspdf;
-        const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-        const pageW = 210, pageH = 297, margin = 8;
-        const maxW = pageW - margin * 2, maxH = pageH - margin * 2;
-        let w = maxW, h = canvas.height * w / canvas.width;
-        if (h > maxH) { h = maxH; w = canvas.width * h / canvas.height; }
-        pdf.addImage(image, 'JPEG', (pageW - w) / 2, margin, w, h, undefined, 'FAST');
+        const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+        const ratio = Math.min(188 / canvas.width, 275 / canvas.height);
+        const w = canvas.width * ratio, h = canvas.height * ratio;
+        pdf.addImage(canvas.toDataURL('image/jpeg', 0.96), 'JPEG', (210-w)/2, 10, w, h);
         pdf.save('TWF-Admit-Card-' + id.replace(/[^a-zA-Z0-9_-]/g, '') + '.pdf');
-      } catch (err) {
-        console.error('Admit Card PDF download failed:', err);
-        alert('Could not create the PDF. Please use Print Admit Card and select Save as PDF.');
-      } finally {
-        if (buttonRow) buttonRow.style.display = oldDisplay;
+        cleanup();
+      } catch (error) {
+        cleanup();
+        console.error(error);
+        alert('Unable to prepare the admit card. ' + error.message);
       }
     }
 
+    function printAdmitCard() { return exportAdmitCard(false); }
+    function downloadAdmitCardPDF() { return exportAdmitCard(true); }
 
     function closeAdmitCard() {
 
