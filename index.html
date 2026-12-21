@@ -20,7 +20,6 @@
   </title>
 
   <link
-    id="siteFavicon"
     rel="icon"
     type="image/png"
     href=""
@@ -1554,41 +1553,79 @@
        PRINT
     ======================================================== */
 
+    @page {
+      size: A4 portrait;
+      margin: 10mm;
+    }
+
     @media print {
-
-      body * {
-        visibility: hidden !important;
+      html, body {
+        width: 100% !important;
+        height: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #fff !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
       }
 
+      body * { visibility: hidden !important; }
       #admitCardWrapper,
-      #admitCardWrapper * {
-        visibility: visible !important;
-      }
+      #admitCardWrapper * { visibility: visible !important; }
 
       #admitCardWrapper {
-
-        position: absolute;
-
-        left: 0;
-        top: 0;
-
-        width: 100%;
-
-        margin: 0;
-
+        position: fixed !important;
+        left: 0 !important;
+        top: 0 !important;
         display: block !important;
+        width: 190mm !important;
+        height: 277mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+        break-after: avoid !important;
+        page-break-after: avoid !important;
       }
 
-      .print-button-row {
-        display: none !important;
+      #admitCard {
+        display: block !important;
+        width: 190mm !important;
+        height: 277mm !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 7mm !important;
+        box-sizing: border-box !important;
+        border: 1.5px solid #111 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        overflow: hidden !important;
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
       }
 
-      .admit-card {
-        max-width: none;
-        border: 3px solid #111;
-        box-shadow: none;
-      }
+      #admitCard * { max-width: 100% !important; }
+      .admit-header { padding-bottom: 7px !important; margin-bottom: 9px !important; }
+      .admit-foundation { font-size: 10px !important; }
+      .admit-title { font-size: 17px !important; margin: 3px 0 !important; }
+      .admit-subtitle { font-size: 8px !important; }
+      .admit-details { gap: 4px 6px !important; }
+      .admit-detail { padding: 4px 5px !important; font-size: 8px !important; }
+      .admit-detail small { font-size: 6px !important; }
+      .admit-detail strong { font-size: 8px !important; }
+      .admit-instructions { margin-top: 8px !important; padding: 7px !important; font-size: 7px !important; line-height: 1.3 !important; }
+      .admit-signature { margin-top: 8px !important; }
+      .admit-footer { margin-top: 8px !important; padding-top: 6px !important; font-size: 7px !important; }
 
+      .print-button-row { display: none !important; }
+      .admit-details { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+      .admit-detail, .admit-instructions, .admit-signature, .admit-footer {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      .admit-detail strong {
+        overflow-wrap: anywhere;
+        word-break: normal;
+      }
     }
 
   </style>
@@ -1610,7 +1647,7 @@
 
         <img
           class="brand-logo"
-          data-twf-logo
+          id="siteLogo"
           src=""
           alt="Tabasheer Welfare Foundation Logo"
         >
@@ -2097,6 +2134,25 @@
 
           </div>
 
+          <div
+            class="field full"
+            id="mediumOtherField"
+            style="display:none;"
+          >
+
+            <label>
+              Other Exam Language
+              <span class="required">*</span>
+            </label>
+
+            <input
+              id="mediumOther"
+              type="text"
+              placeholder="Enter exam language"
+            >
+
+          </div>
+
         </div>
 
       </section>
@@ -2497,7 +2553,7 @@
 
           <img
             class="document-logo result-logo"
-            data-twf-logo
+            id="resultLogo"
             src=""
             alt="Tabasheer Welfare Foundation Logo"
           >
@@ -2615,10 +2671,18 @@
 
         <button
           class="btn btn-primary"
+          onclick="downloadAdmitCardPDF()"
+          type="button"
+        >
+          ⬇️ Download Admit Card (PDF)
+        </button>
+
+        <button
+          class="btn btn-secondary"
           onclick="printAdmitCard()"
           type="button"
         >
-          🪪 Download / Print Admit Card
+          🖨️ Print Admit Card
         </button>
 
         <button
@@ -2640,7 +2704,7 @@
 
           <img
             class="document-logo admit-logo"
-            data-twf-logo
+            id="admitLogo"
             src=""
             alt="Tabasheer Welfare Foundation Logo"
           >
@@ -2768,6 +2832,19 @@
                 </small>
 
                 <strong id="admitCentre">
+                  --
+                </strong>
+
+              </div>
+
+
+              <div class="admit-detail">
+
+                <small>
+                  Centre Address
+                </small>
+
+                <strong id="admitCentreAddress">
                   --
                 </strong>
 
@@ -3055,6 +3132,9 @@
        JAVASCRIPT
   ======================================================= -->
 
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
   <script>
 
     /* ======================================================
@@ -3062,6 +3142,45 @@
     ====================================================== */
 
     let currentApplicationId = '';
+
+    /* ======================================================
+       VERCEL API
+    ====================================================== */
+
+    const API_URL = '/api/twf';
+
+    async function callAPI(action, data = {}) {
+
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          action: action,
+          data: data
+        })
+      });
+
+      let result;
+
+      try {
+        result = await response.json();
+      } catch (error) {
+        throw new Error('Server returned an invalid response.');
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          result && result.message
+            ? result.message
+            : 'API request failed.'
+        );
+      }
+
+      return result;
+    }
+
 
 
     /* ======================================================
@@ -3114,63 +3233,6 @@
 
 
     /* ======================================================
-       VERCEL API
-    ====================================================== */
-
-    const API_URL = '/api/twf';
-
-    async function callAPI(action, data = {}) {
-
-      const response = await fetch(API_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          action: action,
-          data: data
-        })
-      });
-
-      let result;
-
-      try {
-        result = await response.json();
-      } catch (error) {
-        throw new Error('Server returned an invalid response.');
-      }
-
-      if (!response.ok) {
-        throw new Error(
-          result && result.message
-            ? result.message
-            : 'API request failed.'
-        );
-      }
-
-      return result;
-    }
-
-    async function loadBrandAssets() {
-      try {
-        const assets = await callAPI('getBrandAssets');
-
-        if (!assets || !assets.success) return;
-
-        document.querySelectorAll('[data-twf-logo]').forEach(function (img) {
-          if (assets.logoDataUrl) img.src = assets.logoDataUrl;
-        });
-
-        const favicon = document.getElementById('siteFavicon');
-        if (favicon && assets.logoDataUrl) favicon.href = assets.logoDataUrl;
-      } catch (error) {
-        console.warn('Brand assets could not be loaded.', error);
-      }
-    }
-
-    loadBrandAssets();
-
-    /* ======================================================
        LOAD FORM CONFIG
     ====================================================== */
 
@@ -3179,29 +3241,102 @@
       function () {
 
         loadFormConfig();
+        loadBrandAssets();
 
       }
     );
 
 
+    async function loadBrandAssets() {
+
+      try {
+
+        const assets = await callAPI('getBrandAssets');
+
+        if (!assets || !assets.success) return;
+
+        const logoElements = [
+          document.getElementById('siteLogo'),
+          document.getElementById('resultLogo'),
+          document.getElementById('admitLogo')
+        ];
+
+        logoElements.forEach(function (element) {
+          if (element && assets.logoDataUrl) {
+            element.src = assets.logoDataUrl;
+          }
+        });
+
+        const favicon =
+          document.getElementById('siteFavicon');
+
+        if (favicon && assets.logoDataUrl) {
+          favicon.href = assets.logoDataUrl;
+        }
+
+      } catch (error) {
+        // Branding is non-blocking. The portal remains usable.
+        console.warn('Brand assets could not be loaded.', error);
+      }
+    }
+
+
     async function loadFormConfig() {
 
       try {
+
         const config = await callAPI('getFormConfig');
 
-        populateSelect('gender', config.gender || ['Male', 'Female', 'Other']);
-        populateSelect('board', config.board || ['CBSE', 'ICSE', 'BSEB', 'Other']);
-        populateSelect('examCentre', (config.examCentre || ['Purnia', 'Araria', 'Kishanganj']).filter(centre => String(centre).trim().toLowerCase() !== 'other'));
-        populateSelect('medium', ['English', 'Hindi']);
+        populateSelect(
+          'gender',
+          config.gender || []
+        );
+
+        populateSelect(
+          'board',
+          config.board || [
+            'CBSE',
+            'ICSE',
+            'BSEB',
+            'Other'
+          ]
+        );
+
+        populateSelect(
+          'examCentre',
+          config.examCentre || []
+        );
+
+        populateSelect(
+          'medium',
+          config.medium || []
+        );
 
       } catch (error) {
-        populateSelect('gender', ['Male', 'Female', 'Other']);
-        populateSelect('board', ['CBSE', 'ICSE', 'BSEB', 'Other']);
-        populateSelect('examCentre', ['Purnia', 'Araria', 'Kishanganj']);
-        populateSelect('medium', ['English', 'Hindi']);
-        console.warn('Unable to load form configuration:', error);
-      }
 
+        // Fallback values keep the form usable if configuration
+        // cannot be loaded.
+        populateSelect(
+          'gender',
+          ['Male', 'Female', 'Other']
+        );
+
+        populateSelect(
+          'board',
+          ['CBSE', 'ICSE', 'BSEB', 'Other']
+        );
+
+        populateSelect(
+          'examCentre',
+          ['Purnia', 'Araria', 'Kishanganj', 'Other']
+        );
+
+        populateSelect(
+          'medium',
+          ['English', 'Hindi', 'Urdu', 'Other']
+        );
+
+      }
     }
 
 
@@ -3244,6 +3379,43 @@
         const otherInput =
           document.getElementById(
             'boardOther'
+          );
+
+        if (this.value === 'Other') {
+
+          otherField.style.display = 'block';
+
+          otherInput.required = true;
+
+        } else {
+
+          otherField.style.display = 'none';
+
+          otherInput.required = false;
+
+          otherInput.value = '';
+
+        }
+
+      });
+
+
+    /* ======================================================
+       EXAM MEDIUM OTHER
+    ====================================================== */
+
+    document
+      .getElementById('medium')
+      .addEventListener('change', function () {
+
+        const otherField =
+          document.getElementById(
+            'mediumOtherField'
+          );
+
+        const otherInput =
+          document.getElementById(
+            'mediumOther'
           );
 
         if (this.value === 'Other') {
@@ -3350,7 +3522,7 @@
 
     document
       .getElementById('applicationForm')
-      .addEventListener('submit', function (event) {
+      .addEventListener('submit', async function (event) {
 
         event.preventDefault();
 
@@ -3359,103 +3531,66 @@
         const form = this;
 
         if (!form.checkValidity()) {
-
           form.reportValidity();
-
           return;
         }
 
         const photoFile =
-          document
-            .getElementById('photo')
-            .files[0];
+          document.getElementById('photo').files[0];
 
         if (!photoFile) {
-
           showMessage(
             'formMessage',
             'Please upload a passport size photograph.',
             'error'
           );
-
           return;
         }
 
         if (photoFile.size > 2 * 1024 * 1024) {
-
           showMessage(
             'formMessage',
             'Photo size must not exceed 2 MB.',
             'error'
           );
-
           return;
         }
 
-        setLoading(
-          true,
-          'Submitting your application...'
-        );
+        setLoading(true, 'Submitting your application...');
 
-        readPhotoAsBase64(
-          photoFile,
-          function (photoData) {
+        readPhotoAsBase64(photoFile, async function (photoData) {
 
-            const data = {
+          const data = {
+            studentName: value('studentName'),
+            gender: value('gender'),
+            dob: value('dob'),
+            phone: value('phone'),
+            email: value('email'),
+            school: value('school'),
+            board: value('board'),
+            boardOther: value('boardOther'),
+            district: value('district'),
+            examCentre: value('examCentre'),
+            medium: value('medium'),
+            mediumOther: value('mediumOther'),
+            address: value('address'),
+            declaration:
+              document.getElementById('declaration').checked,
+            photo: photoData
+          };
 
-              studentName:
-                value('studentName'),
+          try {
+            const result = await callAPI(
+              'submitApplication',
+              data
+            );
 
-              gender:
-                value('gender'),
+            handleSubmissionSuccess(result);
 
-              dob:
-                value('dob'),
-
-              phone:
-                value('phone'),
-
-              email:
-                value('email'),
-
-              school:
-                value('school'),
-
-              board:
-                value('board'),
-
-              boardOther:
-                value('boardOther'),
-
-              district:
-                value('district'),
-
-              examCentre:
-                value('examCentre'),
-
-              medium:
-                value('medium'),
-
-              address:
-                value('address'),
-
-              declaration:
-                document
-                  .getElementById('declaration')
-                  .checked,
-
-              photo: photoData
-
-            };
-
-
-            callAPI('submitApplication', data)
-              .then(handleSubmissionSuccess)
-              .catch(handleSubmissionFailure);
-
+          } catch (error) {
+            handleSubmissionFailure(error);
           }
-        );
-
+        });
       });
 
 
@@ -3622,7 +3757,7 @@
        ADMIT CARD
     ====================================================== */
 
-    function checkAdmitCard() {
+    async function checkAdmitCard() {
 
       const id =
         value('admitApplicationId')
@@ -3630,96 +3765,106 @@
           .toUpperCase();
 
       if (!id) {
-
         showMessage(
           'admitMessage',
           'Please enter your Application ID.',
           'error'
         );
-
         return;
       }
 
       hideMessage('admitMessage');
 
-      setLoading(
-        true,
-        'Checking Admit Card availability...'
-      );
+      try {
 
+        setLoading(
+          true,
+          'Checking Admit Card availability...'
+        );
 
-      callAPI('getAdmitCardStatus', { applicationId: id })
-        .then(function (result) {
+        const result = await callAPI(
+          'getAdmitCardStatus',
+          { applicationId: id }
+        );
 
-          setLoading(false);
+        setLoading(false);
 
-          if (!result || !result.success) {
-            showMessage(
-              'admitMessage',
-              result && result.message ? result.message : 'Unable to find application.',
-              'error'
-            );
-            return;
-          }
-
-          if (!result.available) {
-            showMessage(
-              'admitMessage',
-              '🔒 ' + result.message,
-              'error'
-            );
-            return;
-          }
-
-          loadAdmitCard(id);
-
-        })
-        .catch(function (error) {
-          setLoading(false);
+        if (!result || !result.success) {
           showMessage(
             'admitMessage',
-            error && error.message ? error.message : 'Unable to check Admit Card.',
+            result && result.message
+              ? result.message
+              : 'Unable to find application.',
             'error'
           );
-        });
+          return;
+        }
 
+        if (!result.available) {
+          showMessage(
+            'admitMessage',
+            '🔒 ' + result.message,
+            'error'
+          );
+          return;
+        }
+
+        await loadAdmitCard(id);
+
+      } catch (error) {
+
+        setLoading(false);
+
+        showMessage(
+          'admitMessage',
+          error.message ||
+            'Unable to check Admit Card.',
+          'error'
+        );
+      }
     }
 
 
-    function loadAdmitCard(id) {
+    async function loadAdmitCard(id) {
 
-      setLoading(
-        true,
-        'Generating your Admit Card...'
-      );
+      try {
 
+        setLoading(
+          true,
+          'Generating your Admit Card...'
+        );
 
-      callAPI('getAdmitCard', { applicationId: id })
-        .then(function (data) {
+        const data = await callAPI(
+          'getAdmitCard',
+          { applicationId: id }
+        );
 
-          setLoading(false);
+        setLoading(false);
 
-          if (!data || !data.success) {
-            showMessage(
-              'admitMessage',
-              data && data.message ? data.message : 'Unable to generate Admit Card.',
-              'error'
-            );
-            return;
-          }
-
-          renderAdmitCard(data);
-
-        })
-        .catch(function (error) {
-          setLoading(false);
+        if (!data || !data.success) {
           showMessage(
             'admitMessage',
-            error && error.message ? error.message : 'Unable to generate Admit Card.',
+            data && data.message
+              ? data.message
+              : 'Unable to generate Admit Card.',
             'error'
           );
-        });
+          return;
+        }
 
+        renderAdmitCard(data);
+
+      } catch (error) {
+
+        setLoading(false);
+
+        showMessage(
+          'admitMessage',
+          error.message ||
+            'Unable to generate Admit Card.',
+          'error'
+        );
+      }
     }
 
 
@@ -3768,6 +3913,11 @@
         .getElementById('admitCentre')
         .textContent =
           data.examCentre || '--';
+
+      document
+        .getElementById('admitCentreAddress')
+        .textContent =
+          data.centreAddress || '--';
 
       document
         .getElementById('admitExaminationDate')
@@ -3839,10 +3989,50 @@
        PRINT / DOWNLOAD
     ====================================================== */
 
+    async function downloadAdmitCardPDF() {
+      const card = document.getElementById('admitCard');
+      const id = (document.getElementById('admitId')?.textContent || 'AdmitCard')
+        .trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+
+      if (!card || card.offsetHeight === 0) {
+        alert('Please open your admit card first.');
+        return;
+      }
+      if (typeof html2canvas !== 'function' || !window.jspdf?.jsPDF) {
+        alert('PDF download tools could not load. Please use Print Admit Card and choose Save as PDF.');
+        return;
+      }
+
+      const buttonRow = document.querySelector('.print-button-row');
+      const previousOverflow = card.style.overflow;
+      card.style.overflow = 'visible';
+      try {
+        const canvas = await html2canvas(card, {
+          scale: 2,
+          backgroundColor: '#ffffff',
+          useCORS: true,
+          logging: false,
+          windowWidth: Math.max(card.scrollWidth, card.clientWidth)
+        });
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+        const pageW = 210, pageH = 297, margin = 7;
+        const imgW = canvas.width, imgH = canvas.height;
+        const ratio = Math.min((pageW - margin * 2) / imgW, (pageH - margin * 2) / imgH);
+        const w = imgW * ratio, h = imgH * ratio;
+        const x = (pageW - w) / 2, y = (pageH - h) / 2;
+        pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', x, y, w, h, undefined, 'FAST');
+        pdf.save('TWF_Admit_Card_' + id + '.pdf');
+      } catch (err) {
+        console.error('Admit card PDF download failed:', err);
+        alert('PDF download failed. Please use Print Admit Card and choose Save as PDF.');
+      } finally {
+        card.style.overflow = previousOverflow;
+      }
+    }
+
     function printAdmitCard() {
-
       window.print();
-
     }
 
 
@@ -3862,7 +4052,7 @@
        RESULT
     ====================================================== */
 
-    function checkResult() {
+    async function checkResult() {
 
       const id =
         value('resultApplicationId')
@@ -3870,83 +4060,113 @@
           .toUpperCase();
 
       if (!id) {
-
         showMessage(
           'resultMessage',
           'Please enter your Application ID.',
           'error'
         );
-
         return;
       }
 
       hideMessage('resultMessage');
 
       document
-        .getElementById(
-          'resultBox'
-        )
-        .style.display =
-        'none';
+        .getElementById('resultBox')
+        .style.display = 'none';
 
+      try {
 
-      setLoading(
-        true,
-        'Checking examination result...'
-      );
+        setLoading(
+          true,
+          'Checking examination result...'
+        );
 
+        const result = await callAPI(
+          'checkResult',
+          { applicationId: id }
+        );
 
-      callAPI('checkResult', { applicationId: id })
-        .then(function (result) {
+        setLoading(false);
 
-          setLoading(false);
-
-          if (!result || !result.success) {
-            showMessage(
-              'resultMessage',
-              result && result.message ? result.message : 'Unable to check result.',
-              'error'
-            );
-            return;
-          }
-
-          if (!result.published) {
-            showMessage(
-              'resultMessage',
-              '📋 ' + (result.message || 'Result has not been published yet.'),
-              'error'
-            );
-            return;
-          }
-
-          document.getElementById('resultStudentName').textContent = result.studentName || '--';
-          document.getElementById('resultStatus').textContent = result.status || '--';
-          document.getElementById('resultMarks').textContent = result.marks || '--';
-          document.getElementById('resultRank').textContent = result.rank || '--';
-          document.getElementById('resultRemarks').textContent = result.remarks || '--';
-
-          const resultSignature = document.getElementById('resultSignature');
-          if (result.signatureDataUrl && resultSignature) {
-            resultSignature.src = result.signatureDataUrl;
-            resultSignature.style.display = 'block';
-          } else if (resultSignature) {
-            resultSignature.removeAttribute('src');
-            resultSignature.style.display = 'none';
-          }
-
-          document.getElementById('resultBox').style.display = 'block';
-          document.getElementById('resultBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
-
-        })
-        .catch(function (error) {
-          setLoading(false);
+        if (!result || !result.success) {
           showMessage(
             'resultMessage',
-            error && error.message ? error.message : 'Unable to check result.',
+            result && result.message
+              ? result.message
+              : 'Unable to check result.',
             'error'
           );
+          return;
+        }
+
+        if (!result.published) {
+          showMessage(
+            'resultMessage',
+            '📋 ' + (
+              result.message ||
+              'Result has not been published yet.'
+            ),
+            'error'
+          );
+          return;
+        }
+
+        document
+          .getElementById('resultStudentName')
+          .textContent = result.studentName || '--';
+
+        document
+          .getElementById('resultStatus')
+          .textContent = result.status || '--';
+
+        document
+          .getElementById('resultId')
+          .textContent = result.applicationId || '--';
+
+        document
+          .getElementById('resultMarks')
+          .textContent = result.marks || '--';
+
+        document
+          .getElementById('resultRank')
+          .textContent = result.rank || '--';
+
+        document
+          .getElementById('resultRemarks')
+          .textContent = result.remarks || '--';
+
+        const resultSignature =
+          document.getElementById('resultSignature');
+
+        if (result.signatureDataUrl && resultSignature) {
+          resultSignature.src = result.signatureDataUrl;
+          resultSignature.style.display = 'block';
+        } else if (resultSignature) {
+          resultSignature.removeAttribute('src');
+          resultSignature.style.display = 'none';
+        }
+
+        const resultBox =
+          document.getElementById('resultBox');
+
+        resultBox.style.display = 'block';
+
+        resultBox.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center'
         });
 
+      } catch (error) {
+
+        setLoading(false);
+
+        showMessage(
+          'resultMessage',
+          error.message ||
+            'Unable to check result.',
+          'error'
+        );
+      }
     }
 
 
