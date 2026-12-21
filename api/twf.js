@@ -1,23 +1,25 @@
+// ============================================================
+// TABASHEER WELFARE FOUNDATION
+// VERCEL SERVERLESS API BRIDGE
+// ============================================================
+
 export default async function handler(req, res) {
-  // CORS
+
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
-  // Handle browser preflight
   if (req.method === 'OPTIONS') {
     return res.status(204).end();
   }
 
-  // Only POST is allowed
   if (req.method !== 'POST') {
     return res.status(405).json({
       success: false,
-      message: 'Method not allowed. Use POST.'
+      message: 'Method not allowed.'
     });
   }
 
-  // Read environment variable
   const gasUrl = process.env.GAS_WEB_APP_URL;
 
   if (!gasUrl) {
@@ -27,12 +29,7 @@ export default async function handler(req, res) {
     });
   }
 
-  // Validate Apps Script URL
-  if (
-    !/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec(?:\?.*)?$/.test(
-      gasUrl
-    )
-  ) {
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec(?:\?.*)?$/.test(gasUrl)) {
     return res.status(500).json({
       success: false,
       message: 'GAS_WEB_APP_URL must be a Google Apps Script /exec URL.'
@@ -40,9 +37,9 @@ export default async function handler(req, res) {
   }
 
   try {
+
     let payload = req.body || {};
 
-    // Vercel may provide body as a string
     if (typeof payload === 'string') {
       try {
         payload = JSON.parse(payload || '{}');
@@ -54,7 +51,6 @@ export default async function handler(req, res) {
       }
     }
 
-    // Send request to Google Apps Script
     const upstream = await fetch(gasUrl, {
       method: 'POST',
       headers: {
@@ -71,10 +67,7 @@ export default async function handler(req, res) {
     try {
       data = JSON.parse(raw);
     } catch (error) {
-      console.error(
-        'Google Apps Script returned non-JSON:',
-        raw.substring(0, 1000)
-      );
+      console.error('Google Apps Script response:', raw);
 
       return res.status(502).json({
         success: false,
@@ -96,6 +89,7 @@ export default async function handler(req, res) {
     return res.status(200).json(data);
 
   } catch (error) {
+
     console.error('Vercel API error:', error);
 
     return res.status(500).json({
@@ -105,4 +99,4 @@ export default async function handler(req, res) {
         : 'Unable to connect to Google Apps Script.'
     });
   }
-}
+};
