@@ -2097,25 +2097,6 @@
 
           </div>
 
-          <div
-            class="field full"
-            id="mediumOtherField"
-            style="display:none;"
-          >
-
-            <label>
-              Other Exam Language
-              <span class="required">*</span>
-            </label>
-
-            <input
-              id="mediumOther"
-              type="text"
-              placeholder="Enter exam language"
-            >
-
-          </div>
-
         </div>
 
       </section>
@@ -3210,14 +3191,14 @@
 
         populateSelect('gender', config.gender || ['Male', 'Female', 'Other']);
         populateSelect('board', config.board || ['CBSE', 'ICSE', 'BSEB', 'Other']);
-        populateSelect('examCentre', config.examCentre || ['Purnia', 'Araria', 'Kishanganj', 'Other']);
-        populateSelect('medium', config.medium || ['English', 'Hindi', 'Urdu', 'Other']);
+        populateSelect('examCentre', (config.examCentre || ['Purnia', 'Araria', 'Kishanganj']).filter(centre => String(centre).trim().toLowerCase() !== 'other'));
+        populateSelect('medium', ['English', 'Hindi']);
 
       } catch (error) {
         populateSelect('gender', ['Male', 'Female', 'Other']);
         populateSelect('board', ['CBSE', 'ICSE', 'BSEB', 'Other']);
-        populateSelect('examCentre', ['Purnia', 'Araria', 'Kishanganj', 'Other']);
-        populateSelect('medium', ['English', 'Hindi', 'Urdu', 'Other']);
+        populateSelect('examCentre', ['Purnia', 'Araria', 'Kishanganj']);
+        populateSelect('medium', ['English', 'Hindi']);
         console.warn('Unable to load form configuration:', error);
       }
 
@@ -3263,43 +3244,6 @@
         const otherInput =
           document.getElementById(
             'boardOther'
-          );
-
-        if (this.value === 'Other') {
-
-          otherField.style.display = 'block';
-
-          otherInput.required = true;
-
-        } else {
-
-          otherField.style.display = 'none';
-
-          otherInput.required = false;
-
-          otherInput.value = '';
-
-        }
-
-      });
-
-
-    /* ======================================================
-       EXAM MEDIUM OTHER
-    ====================================================== */
-
-    document
-      .getElementById('medium')
-      .addEventListener('change', function () {
-
-        const otherField =
-          document.getElementById(
-            'mediumOtherField'
-          );
-
-        const otherInput =
-          document.getElementById(
-            'mediumOther'
           );
 
         if (this.value === 'Other') {
@@ -3491,9 +3435,6 @@
 
               medium:
                 value('medium'),
-
-              mediumOther:
-                value('mediumOther'),
 
               address:
                 value('address'),
