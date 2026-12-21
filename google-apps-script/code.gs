@@ -987,17 +987,43 @@ function getConfiguredExamCentres_() {
 }
 
 function getCentreAddressFromSettings_(centreName) {
-  const name = String(centreName || '').trim().toLowerCase();
-  if (!name) return '';
+  const normalize = value => String(value || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+  const target = normalize(centreName);
+  if (!target) return '';
 
   const sheet = SpreadsheetApp.getActiveSpreadsheet()
     .getSheetByName(CONFIG.EXAM_SETTINGS_SHEET);
-  if (!sheet || sheet.getLastRow() < 2) return '';
+  if (!sheet || sheet.getLastRow() < 2 || sheet.getLastColumn() < 2) return '';
 
-  const values = sheet.getRange(2, 4, sheet.getLastRow() - 1, 2).getValues();
-  for (let i = 0; i < values.length; i++) {
-    if (String(values[i][0] || '').trim().toLowerCase() === name) {
-      return String(values[i][1] || '').trim();
+  const lastRow = sheet.getLastRow();
+  const lastCol = sheet.getLastColumn();
+  const allValues = sheet.getRange(1, 1, lastRow, lastCol).getDisplayValues();
+
+  // Locate the centre/address columns by their header labels, wherever admins
+  // have placed the lookup table. D:E remains the backward-compatible default.
+  let centreCol = 3; // D, zero-based
+  let addressCol = 4; // E, zero-based
+  let headerRow = 0;
+
+  for (let r = 0; r < Math.min(10, allValues.length); r++) {
+    const headers = allValues[r].map(normalize);
+    const c = headers.findIndex(h => h === 'exam centre' || h === 'exam center' || h === 'centre' || h === 'center');
+    const a = headers.findIndex(h => h === 'centre address' || h === 'center address' || h === 'address');
+    if (c >= 0 && a >= 0) {
+      centreCol = c;
+      addressCol = a;
+      headerRow = r;
+      break;
+    }
+  }
+
+  for (let r = headerRow + 1; r < allValues.length; r++) {
+    const row = allValues[r];
+    if (normalize(row[centreCol]) === target) {
+      return String(row[addressCol] || '').trim();
     }
   }
   return '';
