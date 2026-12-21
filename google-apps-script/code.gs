@@ -865,7 +865,7 @@ function getAdmitCard(applicationId) {
     // --------------------------------------------------------
 
     // The student selects their centre during registration. The Foundation
-    // adds/updates that centre's address later in Exam Settings (columns D:E).
+    // adds/updates that centre's address later in Exam Settings (columns E:F).
     const selectedExamCentre = String(application.examCentre || '').trim();
     const centreAddress = getCentreAddressFromSettings_(selectedExamCentre);
 
@@ -981,9 +981,18 @@ function getConfiguredExamCentres_() {
     .getSheetByName(CONFIG.EXAM_SETTINGS_SHEET);
   if (!sheet || sheet.getLastRow() < 2) return CONFIG.EXAM_CENTRES.slice();
 
-  const values = sheet.getRange(2, 4, sheet.getLastRow() - 1, 1).getValues().flat();
-  const centres = values.map(value => String(value || '').trim()).filter(Boolean);
-  return centres.length ? centres : CONFIG.EXAM_CENTRES.slice();
+  const data = sheet.getRange(1, 1, sheet.getLastRow(), sheet.getLastColumn()).getDisplayValues();
+  let centreCol = 4; // E (zero-based), user's current Exam Settings layout
+  let headerRow = 0;
+  const normalize = value => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  for (let r = 0; r < Math.min(10, data.length); r++) {
+    const headers = data[r].map(normalize);
+    const c = headers.findIndex(h => ['exam centre', 'exam center', 'centre', 'center'].includes(h));
+    if (c >= 0) { centreCol = c; headerRow = r; break; }
+  }
+  const centres = data.slice(headerRow + 1)
+    .map(row => String(row[centreCol] || '').trim()).filter(Boolean);
+  return centres.length ? [...new Set(centres)] : CONFIG.EXAM_CENTRES.slice();
 }
 
 function getCentreAddressFromSettings_(centreName) {
@@ -1002,10 +1011,10 @@ function getCentreAddressFromSettings_(centreName) {
   const lastCol = sheet.getLastColumn();
   const allValues = sheet.getRange(1, 1, lastRow, lastCol).getDisplayValues();
 
-  // Locate the centre/address columns by their header labels, wherever admins
-  // have placed the lookup table. D:E remains the backward-compatible default.
-  let centreCol = 3; // D, zero-based
-  let addressCol = 4; // E, zero-based
+  // Centre/address table is maintained in columns E:F. Header detection
+  // takes priority if the admin sheet labels are present.
+  let centreCol = 4; // E, zero-based
+  let addressCol = 5; // F, zero-based
   let headerRow = 0;
 
   for (let r = 0; r < Math.min(10, allValues.length); r++) {
